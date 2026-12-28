@@ -104,8 +104,14 @@ def run_fast_ci(
             r_resp = client.get(f"{wsphub_api_url.rstrip('/')}/api/v1/revocations")
             if r_resp.status_code == 200:
                 revoked_ids = {r["subject_id"] for r in r_resp.json().get("revocations", [])}
-        except Exception:
-            pass
+        except Exception as exc:
+            # FAIL LOUD: silently continuing with empty trust anchors would verify
+            # patches against NOTHING and let a CRL-revoked patch pass the CI gate.
+            raise RuntimeError(
+                f"Could not load trust anchors (keys/CRL) from {wsphub_api_url}: {exc}. "
+                "Refusing to verify with an empty trust set. Re-run with network access or "
+                "pass explicit --trusted-keys; do not bypass signature verification."
+            ) from exc
 
         raw_bytes = patch_path.read_bytes()
         ok, msg, archive = verify_wsp_archive(
