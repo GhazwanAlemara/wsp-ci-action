@@ -29,6 +29,12 @@ def render_ollama_modelfile(
         f"PARAMETER repeat_penalty {sampling.get('repeat_penalty', 1.0)}",
         f"PARAMETER num_predict {min(int(sampling.get('max_tokens', 8192)), 32768)}",
     ]
+    # Only use an explicit Ollama template, never infer one from tokenizer Jinja.
+    template = sampling.get("chat_template")
+    if template is not None:
+        if not isinstance(template, str) or '"""' in template or template.endswith('"'):
+            raise ValueError("chat_template cannot be represented as an Ollama multiline string")
+        lines.append(f'TEMPLATE """{template}"""')
     for stop_seq in sampling.get("stop_sequences", []):
         escaped = json.dumps(stop_seq)
         lines.append(f"PARAMETER stop {escaped}")

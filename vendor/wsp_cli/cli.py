@@ -50,6 +50,30 @@ def _resolve_patch_input(patch_arg: str, api_url: str) -> Path | bytes:
         return resp.content
 
 
+def _print_patch_info(patch: Path) -> None:
+    info = inspect_wsp_archive(patch)
+    rows = [
+        ("Patch ID", info["patch_id"]),
+        ("Version", info["version"]),
+        ("Schema", info["schema_version"]),
+        ("Tier", info["patch_tier"]),
+        ("Base repository", info["hf_repo_id"]),
+        ("Base revision", info["base_repo_revision"]),
+        ("Creator ID", info["supernova_creator_id"]),
+        ("Ed25519 key ID", info["publisher_key_id"]),
+        ("Delta tensors", info["tensor_count"]),
+        ("Config changes", info["config_count"]),
+        ("Delta bytes", f"{info['deltas_size_bytes']:,}"),
+        ("Archive bytes", f"{patch.stat().st_size:,}"),
+    ]
+    width = max(len(label) for label, _ in rows)
+    for label, value in rows:
+        text = "-" if value is None else str(value)
+        # Keep control characters in manifest fields out of the terminal.
+        print(f"{label:<{width}}  {text if text.isprintable() else repr(text)}")
+    print("\nSignature not checked. Use 'wsp verify' with a trusted key.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wsp",
@@ -59,6 +83,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_inspect = sub.add_parser("inspect", help="Inspect a .wsp v2.1 archive manifest")
     p_inspect.add_argument("patch", help="Path to .wsp file")
+
+    p_info = sub.add_parser("info", help="Show a summary of a local .wsp archive")
+    p_info.add_argument("patch", type=Path, help="Path to .wsp file")
 
     p_verify = sub.add_parser("verify", help="Verify Ed25519 signature & RFC 8785 manifest integrity")
     p_verify.add_argument("patch", help="Path to .wsp file")
@@ -132,6 +159,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "inspect":
         info = inspect_wsp_archive(Path(args.patch))
         print(json.dumps(info, indent=2))
+        return 0
+
+    if args.command == "info":
+        _print_patch_info(args.patch)
         return 0
 
     if args.command == "verify":
